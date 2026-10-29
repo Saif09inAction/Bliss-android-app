@@ -76,7 +76,8 @@ fun KaarigerHisaabScreen(
         session?.phone?.let { orderViewModel.loadKaarigerData(it) }
     }
 
-    val me = remember(kaarigers, session?.phone) {
+    val currentKaariger by orderViewModel.currentKaariger.collectAsState()
+    val me = currentKaariger ?: remember(kaarigers, session?.phone) {
         kaarigers.find { phonesMatch(it.phone, session?.phone) }
     }
     val ledgerLabels = HisaabLedgerLabels(
@@ -298,11 +299,12 @@ internal fun buildKaarigerHisaabSummary(
     repairs: List<OrderRepair>?,
     labels: HisaabLedgerLabels
 ): KaarigerHisaabSummary {
-    val running = openingBalance + oldKharcha.coerceAtLeast(0.0)
-    val credit = creditBalance.coerceAtLeast(0.0)
     val usable = orders.filter { it.status != OrderStatus.REJECTED }
     val liveBill = usable.maxByOrNull { it.createdAt }
     val active = listOfNotNull(liveBill)
+    val effectiveOpening = if (openingBalance != 0.0) openingBalance else (liveBill?.closingAtCreation ?: 0.0)
+    val running = effectiveOpening + oldKharcha.coerceAtLeast(0.0)
+    val credit = creditBalance.coerceAtLeast(0.0)
 
     val orderLines = active.map { order ->
         val orderPayments = payments.filter {
@@ -319,7 +321,12 @@ internal fun buildKaarigerHisaabSummary(
         } else {
             order.originalDealAmount ?: order.totalDealAmount
         }
-        val deductions = order.materialDeductionsTotal.coerceAtLeast(0.0)
+        val rawDeductions = if (order.rawMaterialDeductions.isNotEmpty()) {
+            order.rawMaterialDeductions.sumOf { it.totalAmount }
+        } else {
+            order.rawMaterialDeductionsTotal.coerceAtLeast(0.0)
+        }
+        val deductions = (order.materialDeductionsTotal + rawDeductions).coerceAtLeast(0.0)
         val repair = orderRepairs.sumOf { it.totalRepairCost }
         val weekDue = (order.kharchaGiven - order.kharchaCarriedForward).coerceAtLeast(0.0)
         val totalBudget = weekDue + unpaidCarry

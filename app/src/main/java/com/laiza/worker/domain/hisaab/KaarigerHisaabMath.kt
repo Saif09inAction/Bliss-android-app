@@ -19,8 +19,13 @@ fun orderAddBalance(order: KaarigerOrder, repairs: List<OrderRepair>? = emptyLis
     } else {
         order.materialDeductionsTotal.coerceAtLeast(0.0)
     }
+    val rawMaterials = if (order.rawMaterialDeductions.isNotEmpty()) {
+        order.rawMaterialDeductions.sumOf { it.totalAmount }
+    } else {
+        order.rawMaterialDeductionsTotal.coerceAtLeast(0.0)
+    }
     val repairTotal = repairDeductionForOrder(order, repairs)
-    val live = products - materialOnly - repairTotal
+    val live = products - materialOnly - rawMaterials - repairTotal
 
     // Prefer live math when we have the repairs list — stored addBalance / repairDeductionTotal
     // can still include deferred repairing from older syncs.
