@@ -1,6 +1,7 @@
 package com.laiza.worker.domain.hisaab
 
 import com.laiza.worker.domain.models.KaarigerOrder
+import com.laiza.worker.domain.models.OrderStatus
 import com.laiza.worker.domain.models.OrderRepair
 
 /**
@@ -80,4 +81,40 @@ fun repairDeductionForOrder(order: KaarigerOrder, repairs: List<OrderRepair>?): 
 
 fun repairTotalForOrder(order: KaarigerOrder, repairs: List<OrderRepair>?): Double {
     return repairDeductionForOrder(order, repairs)
+}
+
+fun isArchivedKaarigerBill(status: OrderStatus): Boolean {
+    return status == OrderStatus.CANCELLED || status == OrderStatus.REJECTED
+}
+
+/** Newest non-archived bill — same rule as admin Hisaab. */
+fun pickLiveKaarigerBill(orders: List<KaarigerOrder>): KaarigerOrder? {
+    return orders
+        .filter { !isArchivedKaarigerBill(it.status) }
+        .maxByOrNull { it.createdAt }
+}
+
+fun previousKaarigerBill(orders: List<KaarigerOrder>, live: KaarigerOrder?): KaarigerOrder? {
+    if (live == null) return null
+    return orders
+        .filter { it.id != live.id && !isArchivedKaarigerBill(it.status) }
+        .maxByOrNull { it.createdAt }
+}
+
+fun orderWeekKharchaDue(order: KaarigerOrder): Double {
+    return (order.kharchaGiven - order.kharchaCarriedForward).coerceAtLeast(0.0)
+}
+
+/** Signed box: budget − carryIn − paid. */
+fun orderKharchaBalance(order: KaarigerOrder, paidOnOrder: Double): Double {
+    return orderWeekKharchaDue(order) - order.kharchaCarryIn - paidOnOrder.coerceAtLeast(0.0)
+}
+
+/**
+ * Carry the live bill should use: previous week’s current leftover,
+ * not only the amount frozen when this bill was created.
+ */
+fun liveKharchaCarryIn(live: KaarigerOrder, previous: KaarigerOrder?, paidOnPrevious: Double): Double {
+    if (previous == null) return live.kharchaCarryIn
+    return -orderKharchaBalance(previous, paidOnPrevious)
 }

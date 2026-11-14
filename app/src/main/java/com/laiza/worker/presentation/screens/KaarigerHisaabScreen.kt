@@ -39,8 +39,14 @@ import com.laiza.worker.R
 import com.laiza.worker.core.utils.DateFormatter
 import com.laiza.worker.core.utils.formatIndianRupee
 import com.laiza.worker.core.utils.phonesMatch
+import com.laiza.worker.domain.hisaab.isArchivedKaarigerBill
+import com.laiza.worker.domain.hisaab.liveKharchaCarryIn
 import com.laiza.worker.domain.hisaab.orderAddBalance
 import com.laiza.worker.domain.hisaab.orderClosingBalance
+import com.laiza.worker.domain.hisaab.orderKharchaBalance
+import com.laiza.worker.domain.hisaab.orderWeekKharchaDue
+import com.laiza.worker.domain.hisaab.pickLiveKaarigerBill
+import com.laiza.worker.domain.hisaab.previousKaarigerBill
 import com.laiza.worker.domain.models.KaarigerOrder
 import com.laiza.worker.domain.models.KaarigerOrderPayment
 import com.laiza.worker.domain.models.OrderRepair
@@ -115,10 +121,9 @@ fun KaarigerHisaabScreen(
     }
 
     val previousBills = remember(orders) {
-        val usable = orders.filter { it.status != OrderStatus.REJECTED }
-        val liveId = usable.maxByOrNull { it.createdAt }?.id
-        usable
-            .filter { it.id != liveId }
+        val live = pickLiveKaarigerBill(orders)
+        orders
+            .filter { it.id != live?.id && !isArchivedKaarigerBill(it.status) }
             .sortedByDescending { it.createdAt }
     }
 
@@ -285,6 +290,14 @@ private fun isCreditPayment(p: KaarigerOrderPayment): Boolean {
     return remarks.contains("carried as credit") || remarks.contains("credit carried")
 }
 
+private fun isOldKharchaPayment(p: KaarigerOrderPayment): Boolean {
+    if (isCreditPayment(p)) return false
+    val remarks = (p.remarks ?: "").lowercase()
+    return p.orderId == "__old_kharcha__" ||
+        remarks.contains("old kharcha") ||
+        remarks.contains("carried kharcha")
+}
+
 private fun paymentSortKey(p: KaarigerOrderPayment): Long {
     if (p.createdAt > 0L) return p.createdAt
     return 0L
@@ -299,8 +312,14 @@ internal fun buildKaarigerHisaabSummary(
     repairs: List<OrderRepair>?,
     labels: HisaabLedgerLabels
 ): KaarigerHisaabSummary {
-    val usable = orders.filter { it.status != OrderStatus.REJECTED }
-    val liveBill = usable.maxByOrNull { it.createdAt }
+    val usable = orders.filter { !isArchivedKaarigerBill(it.status) }
+    val liveBill = pickLiveKaarigerBill(orders)
+    val previousBill = previousKaarigerBill(orders, liveBill)
+    val paidByOrder = mutableMapOf<String, Double>()
+    payments.forEach { p ->
+        if (isOpeningPayment(p) || isCreditPayment(p) || isOldKharchaPayment(p)) return@forEach
+        paidByOrder[p.orderId] = (paidByOrder[p.orderId] ?: 0.0) + p.amount
+    }
     val active = listOfNotNull(liveBill)
     val effectiveOpening = if (openingBalance != 0.0) openingBalance else (liveBill?.closingAtCreation ?: 0.0)
     val running = effectiveOpening + oldKharcha.coerceAtLeast(0.0)
@@ -308,14 +327,19 @@ internal fun buildKaarigerHisaabSummary(
 
     val orderLines = active.map { order ->
         val orderPayments = payments.filter {
-            it.orderId == order.id && !isOpeningPayment(it) && !isCreditPayment(it)
+            it.orderId == order.id && !isOpeningPayment(it) && !isCreditPayment(it) && !isOldKharchaPayment(it)
         }
         val orderRepairs = (repairs ?: emptyList()).filter {
             it.orderId == order.id && it.isApproved
         }
         val paidCash = orderPayments.sumOf { it.amount }
-        val priorOverpay = order.kharchaCarryIn.coerceAtLeast(0.0)
-        val unpaidCarry = (-order.kharchaCarryIn).coerceAtLeast(0.0)
+        val carryIn = liveKharchaCarryIn(
+            order,
+            previousBill,
+            paidByOrder[previousBill?.id] ?: 0.0
+        )
+        val priorOverpay = carryIn.coerceAtLeast(0.0)
+        val unpaidCarry = (-carryIn).coerceAtLeast(0.0)
         val productsTotal = if (order.productsTotal > 0) {
             order.productsTotal
         } else {
@@ -328,9 +352,9 @@ internal fun buildKaarigerHisaabSummary(
         }
         val deductions = (order.materialDeductionsTotal + rawDeductions).coerceAtLeast(0.0)
         val repair = orderRepairs.sumOf { it.totalRepairCost }
-        val weekDue = (order.kharchaGiven - order.kharchaCarriedForward).coerceAtLeast(0.0)
+        val weekDue = orderWeekKharchaDue(order)
         val totalBudget = weekDue + unpaidCarry
-        val kharchaRemaining = weekDue - order.kharchaCarryIn - paidCash
+        val kharchaRemaining = orderKharchaBalance(order.copy(kharchaCarryIn = carryIn), paidCash)
         KaarigerOrderHisaabLine(
             orderId = order.id,
             productName = order.productName.ifBlank { labels.orderFallback },
@@ -339,7 +363,7 @@ internal fun buildKaarigerHisaabSummary(
             deductions = deductions,
             repair = repair,
             weekKharcha = weekDue,
-            kharchaCarryIn = order.kharchaCarryIn,
+            kharchaCarryIn = carryIn,
             unpaidCarry = unpaidCarry,
             totalBudget = totalBudget,
             paidCash = paidCash,

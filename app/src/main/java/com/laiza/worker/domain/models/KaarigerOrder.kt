@@ -141,6 +141,7 @@ enum class OrderStatus {
     PENDING_APPROVAL,
     APPROVED,
     COMPLETED,
+    CANCELLED,
     REJECTED;
 
     fun displayName(): String = when (this) {
@@ -148,6 +149,7 @@ enum class OrderStatus {
         PENDING_APPROVAL -> "Pending Approval"
         APPROVED -> "Approved"
         COMPLETED -> "Completed"
+        CANCELLED -> "Cancelled"
         REJECTED -> "Rejected"
     }
 }
