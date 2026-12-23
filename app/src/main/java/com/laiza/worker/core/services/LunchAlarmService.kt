@@ -18,7 +18,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
-import com.laiza.worker.MainActivity
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.laiza.worker.presentation.screens.AdminCallActivity
 
 /**
  * Rings continuously (alarm audio + vibration) until stopped by the admin
@@ -30,17 +32,24 @@ class LunchAlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var isRinging = false
+    private var currentPhone: String = ""
+    private var currentCaller: String = ""
 
     companion object {
         const val ACTION_START = "com.laiza.worker.action.START_LUNCH_ALARM"
         const val ACTION_STOP = "com.laiza.worker.action.STOP_LUNCH_ALARM"
+        const val ACTION_COMING = "com.laiza.worker.action.ADMIN_CALL_COMING"
+        const val EXTRA_PHONE = "extra_alarm_phone"
+        const val EXTRA_CALLER = "extra_alarm_caller"
         private const val CHANNEL_ID = "lunch_alarm_channel"
         private const val NOTIFICATION_ID = 9001
 
-        fun start(context: Context) {
+        fun start(context: Context, phone: String = "", caller: String = "") {
             try {
                 val intent = Intent(context, LunchAlarmService::class.java).apply {
                     action = ACTION_START
+                    putExtra(EXTRA_PHONE, phone)
+                    putExtra(EXTRA_CALLER, caller)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
@@ -75,39 +84,97 @@ class LunchAlarmService : Service() {
                 stopAlarmAndSelf()
                 return START_NOT_STICKY
             }
+            ACTION_COMING -> {
+                val phone = intent.getStringExtra(EXTRA_PHONE)?.takeIf { it.isNotBlank() }
+                    ?: currentPhone.ifBlank { AlarmMonitorService.getSavedPhone(applicationContext).orEmpty() }
+                if (phone.isNotBlank()) {
+                    try {
+                        FirebaseFirestore.getInstance()
+                            .collection("EmployeeLunchSettings")
+                            .document(phone)
+                            .set(
+                                hashMapOf<String, Any?>(
+                                    "alarmActive" to false,
+                                    "alarmTriggeredAt" to null,
+                                    "alarmTriggeredBy" to "",
+                                    "alarmAckStatus" to "COMING",
+                                    "alarmAckAt" to System.currentTimeMillis()
+                                ),
+                                SetOptions.merge()
+                            )
+                    } catch (_: Exception) {
+                    }
+                }
+                stopAlarmAndSelf()
+                return START_NOT_STICKY
+            }
             else -> {
+                currentPhone = intent?.getStringExtra(EXTRA_PHONE)?.takeIf { it.isNotBlank() }
+                    ?: AlarmMonitorService.getSavedPhone(applicationContext).orEmpty()
+                currentCaller = intent?.getStringExtra(EXTRA_CALLER).orEmpty()
                 startForegroundWithNotification()
                 if (!isRinging) {
                     startRinging()
                 }
+                launchCallScreen()
                 return START_STICKY
             }
         }
     }
 
+    private fun launchCallScreen() {
+        try {
+            val callIntent = AdminCallActivity.createIntent(applicationContext, currentPhone, currentCaller)
+            startActivity(callIntent)
+        } catch (_: Exception) {
+            // If Android blocks direct background startActivity, fullScreenIntent notification handles it
+        }
+    }
+
     private fun startForegroundWithNotification() {
         createChannelIfNeeded()
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
+        val callIntent = AdminCallActivity.createIntent(this, currentPhone, currentCaller)
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
-            launchIntent,
+            callIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
+        val comingIntent = Intent(this, LunchAlarmService::class.java).apply {
+            action = ACTION_COMING
+            putExtra(EXTRA_PHONE, currentPhone)
+        }
+        val comingPendingIntent = PendingIntent.getService(
+            this,
+            3,
+            comingIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val contentText = if (currentCaller.isNotBlank()) {
+            "$currentCaller calling — come to cabin"
+        } else {
+            "Admin calling — come to cabin"
+        }
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Admin Calling")
-            .setContentText("Admin calling — come to cabin")
+            .setContentText(contentText)
+            .setSubText("Bliss Bombay")
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(pendingIntent)
             .setFullScreenIntent(pendingIntent, true)
+            .addAction(
+                android.R.drawable.ic_menu_send,
+                "I'm Coming",
+                comingPendingIntent
+            )
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

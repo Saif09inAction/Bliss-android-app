@@ -122,9 +122,10 @@ class AlarmMonitorService : Service() {
             .addSnapshotListener { snap, error ->
                 if (error != null) return@addSnapshotListener
                 val shouldRing = snap?.exists() == true && (snap.getBoolean("alarmActive") == true)
+                val caller = snap?.getString("alarmTriggeredBy").orEmpty()
                 if (shouldRing && !lastAlarmActive) {
                     lastAlarmActive = true
-                    LunchAlarmService.start(applicationContext)
+                    LunchAlarmService.start(applicationContext, phone, caller)
                 } else if (!shouldRing && lastAlarmActive) {
                     lastAlarmActive = false
                     LunchAlarmService.stop(applicationContext)

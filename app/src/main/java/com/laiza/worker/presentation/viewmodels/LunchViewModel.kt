@@ -83,7 +83,11 @@ class LunchViewModel @Inject constructor(
                             val shouldRing = next?.alarmActive == true
                             if (shouldRing && !lastAlarmActive) {
                                 lastAlarmActive = true
-                                LunchAlarmService.start(appContext)
+                                LunchAlarmService.start(
+                                    appContext,
+                                    phone,
+                                    next?.alarmTriggeredBy.orEmpty()
+                                )
                             } else if (!shouldRing && lastAlarmActive) {
                                 lastAlarmActive = false
                                 LunchAlarmService.stop(appContext)
