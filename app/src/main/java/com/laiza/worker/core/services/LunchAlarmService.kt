@@ -99,13 +99,15 @@ class LunchAlarmService : Service() {
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Lunch Alarm Ringing")
-            .setContentText("Admin is ringing your alarm. Please return to work.")
+            .setContentTitle("Admin Calling")
+            .setContentText("Admin calling — come to cabin")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(pendingIntent)
+            .setFullScreenIntent(pendingIntent, true)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -126,10 +128,10 @@ class LunchAlarmService : Service() {
             if (existing == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Lunch Alarm",
+                    "Admin Call Alarm",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Rings when admin activates your lunch alarm."
+                    description = "Rings when admin calls you to cabin."
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     setSound(null, null) // Audio is looped via MediaPlayer on ALARM stream
                     enableVibration(false)

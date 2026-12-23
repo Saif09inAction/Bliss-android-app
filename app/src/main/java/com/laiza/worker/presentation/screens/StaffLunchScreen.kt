@@ -79,6 +79,30 @@ fun StaffLunchScreen(
         pendingAction = null
     }
 
+    fun triggerLunchAction(action: String) {
+        val hasPerm = androidx.core.content.ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        if (hasPerm) {
+            if (action == "START") viewModel.startLunch()
+            else activeRecord?.let { viewModel.endLunch(it) }
+        } else {
+            pendingAction = action
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(activeRecord?.id) {
         while (activeRecord != null) {
@@ -232,15 +256,7 @@ fun StaffLunchScreen(
                 when {
                     activeRecord != null -> {
                         Button(
-                            onClick = {
-                                pendingAction = "END"
-                                permissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            },
+                            onClick = { triggerLunchAction("END") },
                             enabled = !acting && !loading,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -300,15 +316,7 @@ fun StaffLunchScreen(
 
                     else -> {
                         Button(
-                            onClick = {
-                                pendingAction = "START"
-                                permissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            },
+                            onClick = { triggerLunchAction("START") },
                             enabled = !acting && !loading,
                             modifier = Modifier
                                 .fillMaxWidth()

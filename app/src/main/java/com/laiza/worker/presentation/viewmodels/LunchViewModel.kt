@@ -116,9 +116,10 @@ class LunchViewModel @Inject constructor(
         if (!permissionHelper.isLocationPermissionGranted()) {
             return LunchLocation.unavailable("Location permission denied")
         }
-        val loc = withTimeoutOrNull(8_000L) {
+        val loc = withTimeoutOrNull(10_000L) {
             locationHelper.getCurrentLocation()
-        } ?: return LunchLocation.unavailable("Location services disabled or unavailable")
+        } ?: locationHelper.getLastKnownLocationWhenEnabled()
+            ?: return LunchLocation.unavailable("Location services disabled or unavailable")
 
         return LunchLocation(
             status = "CAPTURED",

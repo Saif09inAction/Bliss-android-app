@@ -114,6 +114,14 @@ fun StaffContainerScreen(
     val session by authViewModel.userSession.collectAsState()
     val lunchSettings by lunchViewModel.settings.collectAsState()
     val isAlarmRinging = lunchSettings?.alarmActive == true
+    val containerContext = androidx.compose.ui.platform.LocalContext.current
+
+    LaunchedEffect(session?.phone) {
+        val phone = session?.phone
+        if (!phone.isNullOrBlank()) {
+            com.laiza.worker.core.services.AlarmMonitorService.start(containerContext, phone)
+        }
+    }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -508,7 +516,7 @@ fun StaffContainerScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = "Lunch Alarm Ringing — Admin will turn this off",
+                                text = "Admin calling — come to cabin",
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
@@ -582,6 +590,7 @@ fun StaffContainerScreen(
             onConfirm = {
                 showLogoutDialog = false
                 lunchViewModel.stopAlarmLocally()
+                com.laiza.worker.core.services.AlarmMonitorService.stop(containerContext)
                 authViewModel.logout()
             },
             onDismiss = { showLogoutDialog = false }
