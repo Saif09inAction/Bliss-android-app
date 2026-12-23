@@ -2,9 +2,7 @@ package com.laiza.worker.core.services
 
 import android.app.ActivityOptions
 import android.app.Notification
-import android.app.ActivityOptions
 import android.app.NotificationChannel
-import android.app.ActivityOptions
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
