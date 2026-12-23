@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Factory
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.ui.Alignment
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -171,6 +172,19 @@ fun StaffContainerScreen(
                         }
                     )
                     DrawerItem(
+                        title = "Lunch",
+                        icon = Icons.Default.Restaurant,
+                        selected = currentRoute == "lunch_tab",
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            childNavController.navigate("lunch_tab") {
+                                popUpTo(childNavController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = false
+                            }
+                        }
+                    )
+                    DrawerItem(
                         title = "Salary Ledger",
                         icon = Icons.Default.Payments,
                         selected = currentRoute == "salary_tab",
@@ -221,6 +235,7 @@ fun StaffContainerScreen(
                             BottomNavItem.Home.route -> "Staff Dashboard"
                             BottomNavItem.Dispatch.route -> "Pickup & Return"
                             BottomNavItem.Attendance.route -> "Attendance"
+                            "lunch_tab" -> "Lunch"
                             "repairing_tab" -> "Repairing"
                             "employee_profile" -> "My Profile"
                             else -> "Bliss Bombay"
@@ -229,6 +244,7 @@ fun StaffContainerScreen(
                             BottomNavItem.Home.route -> "Good Morning • ${java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(java.util.Date())}"
                             BottomNavItem.Dispatch.route -> "E-commerce partner handoffs"
                             BottomNavItem.Attendance.route -> "Today's Shift"
+                            "lunch_tab" -> "Track your daily lunch break"
                             "repairing_tab" -> "Repairing"
                             "employee_profile" -> "Manage Bank & Account Settings"
                             else -> null
@@ -489,7 +505,14 @@ fun StaffContainerScreen(
                     ) {
                         composable(route = BottomNavItem.Home.route) {
                             DashboardScreen(
-                                navController = rootNavController
+                                navController = rootNavController,
+                                onOpenLunch = {
+                                    childNavController.navigate("lunch_tab") {
+                                        popUpTo(childNavController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = false
+                                    }
+                                }
                             )
                         }
                         composable(route = BottomNavItem.Dispatch.route) {
@@ -497,6 +520,9 @@ fun StaffContainerScreen(
                         }
                         composable(route = BottomNavItem.Attendance.route) {
                             AttendanceHomeScreen(navController = rootNavController)
+                        }
+                        composable("lunch_tab") {
+                            StaffLunchScreen()
                         }
                         composable("repairing_tab") {
                             StaffRepairingScreen(orderViewModel = orderViewModel)

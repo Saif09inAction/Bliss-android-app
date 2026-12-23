@@ -137,6 +137,21 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
+    // -------------------------------------------------------------------------
+    // Lunch Management — independent lunch module
+    // -------------------------------------------------------------------------
+    match /EmployeeLunchSettings/{employeeId} {
+      allow read, write: if true;
+    }
+
+    match /LunchRecords/{recordId} {
+      allow read, write: if true;
+    }
+
+    match /LunchAuditLogs/{logId} {
+      allow read, write: if true;
+    }
+
     // Deny everything else by default
     match /{document=**} {
       allow read, write: if false;
