@@ -223,6 +223,19 @@ fun StaffContainerScreen(
                             }
                         }
                     )
+                    DrawerItem(
+                        title = "Settings",
+                        icon = Icons.Default.Settings,
+                        selected = currentRoute == "settings_tab",
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            childNavController.navigate("settings_tab") {
+                                popUpTo(childNavController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = false
+                            }
+                        }
+                    )
 
                     Spacer(modifier = Modifier.height(16.dp))
                     DrawerItem(
@@ -251,6 +264,7 @@ fun StaffContainerScreen(
                             "lunch_tab" -> "Lunch"
                             "repairing_tab" -> "Repairing"
                             "employee_profile" -> "My Profile"
+                            "settings_tab" -> "Settings"
                             else -> "Bliss Bombay"
                         },
                         subtitle = when (currentRoute) {
@@ -260,6 +274,7 @@ fun StaffContainerScreen(
                             "lunch_tab" -> "Track your daily lunch break"
                             "repairing_tab" -> "Repairing"
                             "employee_profile" -> "Manage Bank & Account Settings"
+                            "settings_tab" -> "Permissions & call alert setup"
                             else -> null
                         },
                         showBackButton = !onHome && currentRoute != "employee_profile",
@@ -572,6 +587,9 @@ fun StaffContainerScreen(
                                 employeePhone = session?.phone ?: "",
                                 onBackClick = { childNavController.popBackStack() }
                             )
+                        }
+                        composable("settings_tab") {
+                            AppSettingsScreen()
                         }
                     }
                     }

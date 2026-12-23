@@ -83,12 +83,19 @@ class AdminCallActivity : ComponentActivity() {
     private var listenerReg: ListenerRegistration? = null
     private var employeePhone: String = ""
     private var callerName: String = ""
+    private var isTestPreview: Boolean = false
 
     companion object {
         const val EXTRA_PHONE = "extra_call_phone"
         const val EXTRA_CALLER = "extra_call_caller"
+        const val EXTRA_IS_TEST = "extra_call_is_test"
 
-        fun createIntent(context: Context, phone: String, caller: String): Intent {
+        fun createIntent(
+            context: Context,
+            phone: String,
+            caller: String,
+            isTest: Boolean = false
+        ): Intent {
             return Intent(context, AdminCallActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -96,6 +103,7 @@ class AdminCallActivity : ComponentActivity() {
                     Intent.FLAG_ACTIVITY_NO_USER_ACTION
                 putExtra(EXTRA_PHONE, phone)
                 putExtra(EXTRA_CALLER, caller)
+                putExtra(EXTRA_IS_TEST, isTest)
             }
         }
     }
@@ -104,12 +112,13 @@ class AdminCallActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableShowOverLockScreen()
 
+        isTestPreview = intent?.getBooleanExtra(EXTRA_IS_TEST, false) == true
         employeePhone = intent?.getStringExtra(EXTRA_PHONE)?.takeIf { it.isNotBlank() }
             ?: AlarmMonitorService.getSavedPhone(this).orEmpty()
         callerName = intent?.getStringExtra(EXTRA_CALLER).orEmpty()
 
         // Ensure alarm closes automatically if admin turns it off remotely
-        if (employeePhone.isNotBlank()) {
+        if (!isTestPreview && employeePhone.isNotBlank()) {
             listenerReg = FirebaseFirestore.getInstance()
                 .collection("EmployeeLunchSettings")
                 .document(employeePhone)
@@ -163,6 +172,11 @@ class AdminCallActivity : ComponentActivity() {
     }
 
     private fun handleSlideToComing() {
+        if (isTestPreview) {
+            finishAndRemoveTaskCompat()
+            return
+        }
+
         // 1. Stop alarm audio & vibration immediately
         LunchAlarmService.stop(applicationContext)
 

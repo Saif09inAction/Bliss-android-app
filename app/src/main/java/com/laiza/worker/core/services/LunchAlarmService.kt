@@ -1,7 +1,10 @@
 package com.laiza.worker.core.services
 
+import android.app.ActivityOptions
 import android.app.Notification
+import android.app.ActivityOptions
 import android.app.NotificationChannel
+import android.app.ActivityOptions
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -41,7 +44,7 @@ class LunchAlarmService : Service() {
         const val ACTION_COMING = "com.laiza.worker.action.ADMIN_CALL_COMING"
         const val EXTRA_PHONE = "extra_alarm_phone"
         const val EXTRA_CALLER = "extra_alarm_caller"
-        private const val CHANNEL_ID = "lunch_alarm_channel"
+        private const val CHANNEL_ID = "lunch_alarm_call_v2"
         private const val NOTIFICATION_ID = 9001
 
         fun start(context: Context, phone: String = "", caller: String = "") {
@@ -134,12 +137,26 @@ class LunchAlarmService : Service() {
     private fun startForegroundWithNotification() {
         createChannelIfNeeded()
         val callIntent = AdminCallActivity.createIntent(this, currentPhone, currentCaller)
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            callIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val pendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val options = ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                )
+            PendingIntent.getActivity(
+                this,
+                0,
+                callIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                options.toBundle()
+            )
+        } else {
+            PendingIntent.getActivity(
+                this,
+                0,
+                callIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
         val comingIntent = Intent(this, LunchAlarmService::class.java).apply {
             action = ACTION_COMING
