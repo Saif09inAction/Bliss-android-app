@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Factory
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.ui.Alignment
 import androidx.compose.animation.fadeIn
@@ -97,6 +98,7 @@ import com.laiza.worker.presentation.components.DrawerItem
 import com.laiza.worker.presentation.components.LaizaTopAppBar
 import com.laiza.worker.presentation.components.SessionGuard
 import com.laiza.worker.presentation.viewmodels.AuthViewModel
+import com.laiza.worker.presentation.viewmodels.LunchViewModel
 import com.laiza.worker.presentation.viewmodels.OrderViewModel
 import kotlinx.coroutines.launch
 
@@ -105,10 +107,13 @@ import kotlinx.coroutines.launch
 fun StaffContainerScreen(
     rootNavController: NavController,
     authViewModel: AuthViewModel = hiltViewModel(),
-    orderViewModel: OrderViewModel = hiltViewModel()
+    orderViewModel: OrderViewModel = hiltViewModel(),
+    lunchViewModel: LunchViewModel = hiltViewModel()
 ) {
     val childNavController = rememberNavController()
     val session by authViewModel.userSession.collectAsState()
+    val lunchSettings by lunchViewModel.settings.collectAsState()
+    val isAlarmRinging = lunchSettings?.alarmActive == true
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -479,7 +484,7 @@ fun StaffContainerScreen(
                     }
                 }
             ) { paddingValues ->
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
@@ -487,6 +492,30 @@ fun StaffContainerScreen(
                             bottom = paddingValues.calculateBottomPadding()
                         )
                 ) {
+                    if (isAlarmRinging) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFDC2626))
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Lunch Alarm Ringing — Admin will turn this off",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     NavHost(
                         navController = childNavController,
                         startDestination = BottomNavItem.Home.route,
@@ -522,7 +551,7 @@ fun StaffContainerScreen(
                             AttendanceHomeScreen(navController = rootNavController)
                         }
                         composable("lunch_tab") {
-                            StaffLunchScreen()
+                            StaffLunchScreen(viewModel = lunchViewModel)
                         }
                         composable("repairing_tab") {
                             StaffRepairingScreen(orderViewModel = orderViewModel)
@@ -536,6 +565,7 @@ fun StaffContainerScreen(
                                 onBackClick = { childNavController.popBackStack() }
                             )
                         }
+                    }
                     }
                 }
             }
@@ -551,6 +581,7 @@ fun StaffContainerScreen(
             dismissButtonText = "Cancel",
             onConfirm = {
                 showLogoutDialog = false
+                lunchViewModel.stopAlarmLocally()
                 authViewModel.logout()
             },
             onDismiss = { showLogoutDialog = false }

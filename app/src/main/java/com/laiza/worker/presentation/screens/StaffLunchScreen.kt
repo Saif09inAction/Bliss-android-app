@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PlayArrow
@@ -57,6 +58,11 @@ fun StaffLunchScreen(
         records.firstOrNull { it.status == LunchRecordStatus.IN_PROGRESS && it.actualEndTime == null }
     }
     val today = remember { LunchTimeCalculator.todayIso() }
+    val completedToday = remember(records, today) {
+        records.any {
+            it.lunchDate == today && (it.status == LunchRecordStatus.COMPLETED || it.actualEndTime != null)
+        }
+    }
     val completedTodayMinutes = remember(records, today) {
         records.filter { it.lunchDate == today && it.status == LunchRecordStatus.COMPLETED }
             .sumOf { it.totalDuration ?: LunchTimeCalculator.computeDurationMinutes(it.actualStartTime, it.actualEndTime) ?: 0 }
@@ -83,12 +89,12 @@ fun StaffLunchScreen(
 
     val statusText = when {
         activeRecord != null -> "Currently on Lunch"
-        completedTodayMinutes > 0 -> "Completed"
+        completedToday -> "Completed"
         else -> "Not Started"
     }
     val statusColor = when {
         activeRecord != null -> Color(0xFFF59E0B)
-        completedTodayMinutes > 0 -> Color(0xFF10B981)
+        completedToday -> Color(0xFF10B981)
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -208,7 +214,7 @@ fun StaffLunchScreen(
                                         activeRecord.actualStartTime,
                                         nowMs
                                     )
-                                    completedTodayMinutes > 0 -> LunchTimeCalculator.formatDuration(
+                                    completedToday -> LunchTimeCalculator.formatDuration(
                                         completedTodayMinutes
                                     )
                                     else -> "—"
@@ -222,71 +228,113 @@ fun StaffLunchScreen(
                     }
                 }
 
-                // Start & End Lunch Buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            pendingAction = "START"
-                            permissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                // Single clear action button (one lunch per day)
+                when {
+                    activeRecord != null -> {
+                        Button(
+                            onClick = {
+                                pendingAction = "END"
+                                permissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
                                 )
+                            },
+                            enabled = !acting && !loading,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFD97706),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Stop,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
                             )
-                        },
-                        enabled = !acting && activeRecord == null && !loading,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (acting && activeRecord == null) "Starting…" else "Start Lunch",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (acting) "Ending Lunch…" else "End Lunch",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            pendingAction = "END"
-                            permissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                    completedToday -> {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF10B981).copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFF047857),
+                                    modifier = Modifier.size(20.dp)
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Lunch completed for today",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF047857)
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        Button(
+                            onClick = {
+                                pendingAction = "START"
+                                permissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            },
+                            enabled = !acting && !loading,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF0D8F63),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
                             )
-                        },
-                        enabled = !acting && activeRecord != null && !loading,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            if (activeRecord != null) Color(0xFFD97706) else MaterialTheme.colorScheme.outlineVariant
-                        )
-                    ) {
-                        Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (acting && activeRecord != null) "Ending…" else "End Lunch",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (acting) "Starting Lunch…" else "Start Lunch",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
-
-                Text(
-                    text = "Separate from attendance & salary. GPS is captured only on Start and End Lunch.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                )
 
                 feedback?.let { fb ->
                     val bg = when {

@@ -64,7 +64,10 @@ data class EmployeeLunchSettings(
     val scheduledStartTime: String, // "HH:mm"
     val scheduledEndTime: String,   // "HH:mm"
     val updatedAt: Long = 0L,
-    val updatedBy: String = ""
+    val updatedBy: String = "",
+    val alarmActive: Boolean = false,
+    val alarmTriggeredAt: Long? = null,
+    val alarmTriggeredBy: String = ""
 )
 
 data class LunchRecord(

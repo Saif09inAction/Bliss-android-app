@@ -39,7 +39,10 @@ class LunchRepositoryImpl @Inject constructor(
                             scheduledStartTime = LunchTimeCalculator.normalizeHhMm(snap.getString("scheduledStartTime")),
                             scheduledEndTime = LunchTimeCalculator.normalizeHhMm(snap.getString("scheduledEndTime")),
                             updatedAt = snap.getLong("updatedAt") ?: 0L,
-                            updatedBy = snap.getString("updatedBy") ?: ""
+                            updatedBy = snap.getString("updatedBy") ?: "",
+                            alarmActive = snap.getBoolean("alarmActive") ?: false,
+                            alarmTriggeredAt = snap.getLong("alarmTriggeredAt"),
+                            alarmTriggeredBy = snap.getString("alarmTriggeredBy") ?: ""
                         )
                     )
                 } else {
@@ -76,6 +79,8 @@ class LunchRepositoryImpl @Inject constructor(
         location: LunchLocation
     ): Result<LunchRecord> {
         return try {
+            val lunchDate = LunchTimeCalculator.todayIso()
+
             // Prevent multiple simultaneous active lunch sessions
             val activeSnap = firestore.collection(RECORDS_COLLECTION)
                 .whereEqualTo("employeeId", employeeId)
@@ -87,8 +92,20 @@ class LunchRepositoryImpl @Inject constructor(
                 return Result.failure(IllegalStateException("You already have an active lunch session. Please end it first."))
             }
 
+            // Enforce one lunch break per day
+            val todaySnap = firestore.collection(RECORDS_COLLECTION)
+                .whereEqualTo("employeeId", employeeId)
+                .whereEqualTo("lunchDate", lunchDate)
+                .get()
+                .await()
+            val completedToday = todaySnap.documents.any {
+                it.getString("status") == "COMPLETED" || it.getLong("actualEndTime") != null
+            }
+            if (completedToday) {
+                return Result.failure(IllegalStateException("You have already completed lunch for today. You can start again tomorrow."))
+            }
+
             val now = System.currentTimeMillis()
-            val lunchDate = LunchTimeCalculator.todayIso()
             val recordId = UUID.randomUUID().toString()
             val startSnap = LunchTimeCalculator.normalizeHhMm(schedule?.scheduledStartTime)
             val endSnap = LunchTimeCalculator.normalizeHhMm(schedule?.scheduledEndTime)
