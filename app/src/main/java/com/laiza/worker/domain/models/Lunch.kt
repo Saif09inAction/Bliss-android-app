@@ -59,47 +59,6 @@ data class LunchLocation(
     }
 }
 
-data class LunchAuditEntry(
-    val id: String,
-    val action: String, // STARTED | ENDED | ADMIN_CREATED | ADMIN_EDITED | ADMIN_DELETED
-    val by: String,
-    val byRole: String, // ADMIN | SUPERVISOR | STAFF
-    val at: Long,
-    val summary: String,
-    val changes: List<String> = emptyList(),
-    val note: String? = null
-) {
-    fun toMap(): Map<String, Any> {
-        val map = mutableMapOf<String, Any>(
-            "id" to id,
-            "action" to action,
-            "by" to by,
-            "byRole" to byRole,
-            "at" to at,
-            "summary" to summary
-        )
-        if (changes.isNotEmpty()) map["changes"] = changes
-        if (!note.isNullOrBlank()) map["note"] = note
-        return map
-    }
-
-    companion object {
-        fun fromMap(raw: Any?): LunchAuditEntry? {
-            val map = raw as? Map<*, *> ?: return null
-            return LunchAuditEntry(
-                id = map["id"] as? String ?: "",
-                action = map["action"] as? String ?: "ADMIN_EDITED",
-                by = map["by"] as? String ?: "Unknown",
-                byRole = map["byRole"] as? String ?: "ADMIN",
-                at = (map["at"] as? Number)?.toLong() ?: 0L,
-                summary = map["summary"] as? String ?: "",
-                changes = (map["changes"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
-                note = map["note"] as? String
-            )
-        }
-    }
-}
-
 data class EmployeeLunchSettings(
     val employeeId: String,
     val scheduledStartTime: String, // "HH:mm"
@@ -122,8 +81,7 @@ data class LunchRecord(
     val status: LunchRecordStatus = LunchRecordStatus.IN_PROGRESS,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-    val modifiedBy: String = "",
-    val auditHistory: List<LunchAuditEntry> = emptyList()
+    val modifiedBy: String = ""
 )
 
 data class LunchTimeDiff(

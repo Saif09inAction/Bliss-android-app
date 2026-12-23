@@ -3,7 +3,6 @@ package com.laiza.worker.data.repository
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.laiza.worker.domain.models.EmployeeLunchSettings
-import com.laiza.worker.domain.models.LunchAuditEntry
 import com.laiza.worker.domain.models.LunchLocation
 import com.laiza.worker.domain.models.LunchRecord
 import com.laiza.worker.domain.models.LunchRecordStatus
@@ -94,15 +93,6 @@ class LunchRepositoryImpl @Inject constructor(
             val startSnap = LunchTimeCalculator.normalizeHhMm(schedule?.scheduledStartTime)
             val endSnap = LunchTimeCalculator.normalizeHhMm(schedule?.scheduledEndTime)
 
-            val audit = LunchAuditEntry(
-                id = UUID.randomUUID().toString(),
-                action = "STARTED",
-                by = actorName,
-                byRole = actorRole,
-                at = now,
-                summary = "Started lunch at ${LunchTimeCalculator.formatTimestamp(now)}"
-            )
-
             val payload = hashMapOf<String, Any?>(
                 "id" to recordId,
                 "employeeId" to employeeId,
@@ -117,8 +107,7 @@ class LunchRepositoryImpl @Inject constructor(
                 "status" to "IN_PROGRESS",
                 "createdAt" to now,
                 "updatedAt" to now,
-                "modifiedBy" to actorName,
-                "auditHistory" to listOf(audit.toMap())
+                "modifiedBy" to actorName
             )
 
             firestore.collection(RECORDS_COLLECTION)
@@ -141,8 +130,7 @@ class LunchRepositoryImpl @Inject constructor(
                     status = LunchRecordStatus.IN_PROGRESS,
                     createdAt = now,
                     updatedAt = now,
-                    modifiedBy = actorName,
-                    auditHistory = listOf(audit)
+                    modifiedBy = actorName
                 )
             )
         } catch (e: Exception) {
@@ -162,24 +150,13 @@ class LunchRepositoryImpl @Inject constructor(
             }
             val now = System.currentTimeMillis()
             val duration = LunchTimeCalculator.computeDurationMinutes(record.actualStartTime, now) ?: 0
-            val audit = LunchAuditEntry(
-                id = UUID.randomUUID().toString(),
-                action = "ENDED",
-                by = actorName,
-                byRole = actorRole,
-                at = now,
-                summary = "Ended lunch at ${LunchTimeCalculator.formatTimestamp(now)} ($duration min)"
-            )
-            val nextAudit = (listOf(audit) + record.auditHistory).map { it.toMap() }
-
             val updates = hashMapOf<String, Any?>(
                 "actualEndTime" to now,
                 "endLocation" to location.toMap(),
                 "totalDuration" to duration,
                 "status" to "COMPLETED",
                 "updatedAt" to now,
-                "modifiedBy" to actorName,
-                "auditHistory" to nextAudit
+                "modifiedBy" to actorName
             )
 
             firestore.collection(RECORDS_COLLECTION)
@@ -204,10 +181,6 @@ class LunchRepositoryImpl @Inject constructor(
         }
         val storedDur = doc.getLong("totalDuration")?.toInt()
         val computedDur = LunchTimeCalculator.computeDurationMinutes(actualStart, actualEnd)
-        val rawAudit = doc.get("auditHistory") as? List<*>
-        val audit = rawAudit?.mapNotNull { LunchAuditEntry.fromMap(it) }
-            ?.sortedByDescending { it.at }
-            .orEmpty()
 
         return LunchRecord(
             id = doc.getString("id") ?: doc.id,
@@ -223,8 +196,7 @@ class LunchRepositoryImpl @Inject constructor(
             status = status,
             createdAt = doc.getLong("createdAt") ?: actualStart,
             updatedAt = doc.getLong("updatedAt") ?: actualStart,
-            modifiedBy = doc.getString("modifiedBy") ?: "",
-            auditHistory = audit
+            modifiedBy = doc.getString("modifiedBy") ?: ""
         )
     }
 }
