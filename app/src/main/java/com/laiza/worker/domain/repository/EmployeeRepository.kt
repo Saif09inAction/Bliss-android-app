@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface EmployeeRepository {
     fun getEmployee(id: String): Flow<Employee?>
+    fun getEmployeeLive(phone: String): Flow<Employee?>
     fun getAllEmployees(): Flow<List<Employee>>
     fun addEmployee(employee: Employee): Flow<Resource<Unit>>
     fun updateEmployee(employee: Employee): Flow<Resource<Unit>>

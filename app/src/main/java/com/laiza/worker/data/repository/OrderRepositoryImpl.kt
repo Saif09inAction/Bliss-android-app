@@ -823,6 +823,8 @@ class OrderRepositoryImpl @Inject constructor(
                 productsTotal = (data["productsTotal"] as? Number)?.toDouble() ?: 0.0,
                 materialDeductions = parseMaterialDeductions(data["materialDeductions"]),
                 materialDeductionsTotal = (data["materialDeductionsTotal"] as? Number)?.toDouble() ?: 0.0,
+                rawMaterialDeductions = parseRawMaterialDeductions(data["rawMaterialDeductions"]),
+                rawMaterialDeductionsTotal = (data["rawMaterialDeductionsTotal"] as? Number)?.toDouble() ?: 0.0,
                 kharchaGiven = (data["kharchaGiven"] as? Number)?.toDouble() ?: 0.0,
                 kharchaCarriedForward = (data["kharchaCarriedForward"] as? Number)?.toDouble() ?: 0.0,
                 kharchaCarryIn = (data["kharchaCarryIn"] as? Number)?.toDouble() ?: 0.0,
@@ -866,6 +868,23 @@ class OrderRepositoryImpl @Inject constructor(
                 quantity = (m["quantity"] as? Number)?.toInt() ?: 0,
                 pricePerPiece = (m["pricePerPiece"] as? Number)?.toDouble() ?: 0.0,
                 lineTotal = (m["lineTotal"] as? Number)?.toDouble() ?: 0.0
+            )
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun parseRawMaterialDeductions(raw: Any?): List<RawMaterialDeductionRef> {
+        val list = raw as? List<*> ?: return emptyList()
+        return list.mapNotNull { item ->
+            val m = item as? Map<*, *> ?: return@mapNotNull null
+            RawMaterialDeductionRef(
+                entryId = m["entryId"] as? String ?: "",
+                rawMaterialBillId = m["rawMaterialBillId"] as? String ?: "",
+                billNo = m["billNo"] as? String ?: "",
+                materialName = m["materialName"] as? String ?: "",
+                totalQuantity = (m["totalQuantity"] as? Number)?.toInt() ?: 0,
+                ratePerPiece = (m["ratePerPiece"] as? Number)?.toDouble() ?: 0.0,
+                totalAmount = (m["totalAmount"] as? Number)?.toDouble() ?: 0.0
             )
         }
     }

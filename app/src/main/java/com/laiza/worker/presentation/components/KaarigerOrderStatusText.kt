@@ -11,5 +11,6 @@ fun OrderStatus.kaarigerDisplayName(): String = when (this) {
     OrderStatus.PENDING_APPROVAL -> stringResource(R.string.kaariger_status_pending_approval)
     OrderStatus.APPROVED -> stringResource(R.string.kaariger_status_completed)
     OrderStatus.COMPLETED -> stringResource(R.string.kaariger_status_completed)
+    OrderStatus.CANCELLED -> stringResource(R.string.kaariger_status_rejected)
     OrderStatus.REJECTED -> stringResource(R.string.kaariger_status_rejected)
 }

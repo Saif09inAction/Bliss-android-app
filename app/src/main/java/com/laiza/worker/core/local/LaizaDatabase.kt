@@ -19,7 +19,7 @@ import com.laiza.worker.core.local.entity.*
         NotificationEntity::class,
         SaleRecordEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class LaizaDatabase : RoomDatabase() {

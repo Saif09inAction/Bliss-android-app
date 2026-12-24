@@ -8,4 +8,11 @@
         <item name="android:statusBarColor">#FAFAF8</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+
+    <style name="Theme.LaizaWorker.Call" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">#06110D</item>
+        <item name="android:statusBarColor">#0C1A14</item>
+        <item name="android:navigationBarColor">#030806</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>

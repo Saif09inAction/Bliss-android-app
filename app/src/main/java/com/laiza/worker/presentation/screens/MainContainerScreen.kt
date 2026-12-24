@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Factory
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.ui.Alignment
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -96,6 +98,7 @@ import com.laiza.worker.presentation.components.DrawerItem
 import com.laiza.worker.presentation.components.LaizaTopAppBar
 import com.laiza.worker.presentation.components.SessionGuard
 import com.laiza.worker.presentation.viewmodels.AuthViewModel
+import com.laiza.worker.presentation.viewmodels.LunchViewModel
 import com.laiza.worker.presentation.viewmodels.OrderViewModel
 import kotlinx.coroutines.launch
 
@@ -104,10 +107,21 @@ import kotlinx.coroutines.launch
 fun StaffContainerScreen(
     rootNavController: NavController,
     authViewModel: AuthViewModel = hiltViewModel(),
-    orderViewModel: OrderViewModel = hiltViewModel()
+    orderViewModel: OrderViewModel = hiltViewModel(),
+    lunchViewModel: LunchViewModel = hiltViewModel()
 ) {
     val childNavController = rememberNavController()
     val session by authViewModel.userSession.collectAsState()
+    val lunchSettings by lunchViewModel.settings.collectAsState()
+    val isAlarmRinging = lunchSettings?.alarmActive == true
+    val containerContext = androidx.compose.ui.platform.LocalContext.current
+
+    LaunchedEffect(session?.phone) {
+        val phone = session?.phone
+        if (!phone.isNullOrBlank()) {
+            com.laiza.worker.core.services.AlarmMonitorService.start(containerContext, phone)
+        }
+    }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -171,6 +185,19 @@ fun StaffContainerScreen(
                         }
                     )
                     DrawerItem(
+                        title = "Lunch",
+                        icon = Icons.Default.Restaurant,
+                        selected = currentRoute == "lunch_tab",
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            childNavController.navigate("lunch_tab") {
+                                popUpTo(childNavController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = false
+                            }
+                        }
+                    )
+                    DrawerItem(
                         title = "Salary Ledger",
                         icon = Icons.Default.Payments,
                         selected = currentRoute == "salary_tab",
@@ -190,6 +217,19 @@ fun StaffContainerScreen(
                         onClick = {
                             scope.launch { drawerState.close() }
                             childNavController.navigate("employee_profile") {
+                                popUpTo(childNavController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = false
+                            }
+                        }
+                    )
+                    DrawerItem(
+                        title = "Settings",
+                        icon = Icons.Default.Settings,
+                        selected = currentRoute == "settings_tab",
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            childNavController.navigate("settings_tab") {
                                 popUpTo(childNavController.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = false
@@ -221,16 +261,20 @@ fun StaffContainerScreen(
                             BottomNavItem.Home.route -> "Staff Dashboard"
                             BottomNavItem.Dispatch.route -> "Pickup & Return"
                             BottomNavItem.Attendance.route -> "Attendance"
+                            "lunch_tab" -> "Lunch"
                             "repairing_tab" -> "Repairing"
                             "employee_profile" -> "My Profile"
+                            "settings_tab" -> "Settings"
                             else -> "Bliss Bombay"
                         },
                         subtitle = when (currentRoute) {
                             BottomNavItem.Home.route -> "Good Morning • ${java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(java.util.Date())}"
                             BottomNavItem.Dispatch.route -> "E-commerce partner handoffs"
                             BottomNavItem.Attendance.route -> "Today's Shift"
+                            "lunch_tab" -> "Track your daily lunch break"
                             "repairing_tab" -> "Repairing"
                             "employee_profile" -> "Manage Bank & Account Settings"
+                            "settings_tab" -> "Permissions & call alert setup"
                             else -> null
                         },
                         showBackButton = !onHome && currentRoute != "employee_profile",
@@ -463,7 +507,7 @@ fun StaffContainerScreen(
                     }
                 }
             ) { paddingValues ->
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
@@ -471,6 +515,30 @@ fun StaffContainerScreen(
                             bottom = paddingValues.calculateBottomPadding()
                         )
                 ) {
+                    if (isAlarmRinging) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFDC2626))
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Admin calling — come to cabin",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     NavHost(
                         navController = childNavController,
                         startDestination = BottomNavItem.Home.route,
@@ -489,7 +557,14 @@ fun StaffContainerScreen(
                     ) {
                         composable(route = BottomNavItem.Home.route) {
                             DashboardScreen(
-                                navController = rootNavController
+                                navController = rootNavController,
+                                onOpenLunch = {
+                                    childNavController.navigate("lunch_tab") {
+                                        popUpTo(childNavController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = false
+                                    }
+                                }
                             )
                         }
                         composable(route = BottomNavItem.Dispatch.route) {
@@ -497,6 +572,9 @@ fun StaffContainerScreen(
                         }
                         composable(route = BottomNavItem.Attendance.route) {
                             AttendanceHomeScreen(navController = rootNavController)
+                        }
+                        composable("lunch_tab") {
+                            StaffLunchScreen(viewModel = lunchViewModel)
                         }
                         composable("repairing_tab") {
                             StaffRepairingScreen(orderViewModel = orderViewModel)
@@ -510,6 +588,10 @@ fun StaffContainerScreen(
                                 onBackClick = { childNavController.popBackStack() }
                             )
                         }
+                        composable("settings_tab") {
+                            AppSettingsScreen()
+                        }
+                    }
                     }
                 }
             }
@@ -525,6 +607,8 @@ fun StaffContainerScreen(
             dismissButtonText = "Cancel",
             onConfirm = {
                 showLogoutDialog = false
+                lunchViewModel.stopAlarmLocally()
+                com.laiza.worker.core.services.AlarmMonitorService.stop(containerContext)
                 authViewModel.logout()
             },
             onDismiss = { showLogoutDialog = false }

@@ -21,6 +21,11 @@ import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+import com.laiza.worker.core.utils.normalizePhone
+import com.laiza.worker.domain.models.Role
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+
 class EmployeeRepositoryImpl @Inject constructor(
     private val employeeDao: EmployeeDao,
     private val firestore: FirebaseFirestore,
@@ -30,6 +35,48 @@ class EmployeeRepositoryImpl @Inject constructor(
 
     override fun getEmployee(id: String): Flow<Employee?> {
         return employeeDao.getEmployeeById(id).map { it?.toDomain() }
+    }
+
+    override fun getEmployeeLive(phone: String): Flow<Employee?> {
+        val normalized = normalizePhone(phone)
+        return callbackFlow {
+            val listener = firestore.collection("employees").document(normalized)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        trySend(null)
+                        return@addSnapshotListener
+                    }
+                    if (snapshot != null && snapshot.exists()) {
+                        val doc = snapshot
+                        val emp = Employee(
+                            id = doc.getString("id") ?: doc.id,
+                            name = doc.getString("name") ?: "",
+                            phone = doc.getString("phone") ?: doc.id,
+                            joiningDate = doc.getString("joiningDate") ?: "",
+                            monthlySalary = doc.getDouble("monthlySalary") ?: 0.0,
+                            profilePhotoUrl = doc.getString("profilePhotoUrl"),
+                            attendancePercentage = doc.getDouble("attendancePercentage") ?: 0.0,
+                            role = Role.fromFirestore(doc.getString("role")),
+                            creditBalance = doc.getDouble("creditBalance") ?: 0.0,
+                            openingBalance = doc.getDouble("openingBalance") ?: 0.0,
+                            oldKharcha = doc.getDouble("oldKharcha") ?: 0.0,
+                            dailySignInTime = doc.getString("dailySignInTime") ?: "",
+                            dailySignOutTime = doc.getString("dailySignOutTime") ?: "",
+                            salaryRemaining = doc.getDouble("salaryRemaining"),
+                            salaryPaidThisPeriod = doc.getDouble("salaryPaidThisPeriod")
+                        )
+                        repositoryScope.launch {
+                            try {
+                                employeeDao.insertEmployee(EmployeeEntity.fromDomain(emp))
+                            } catch (_: Exception) {}
+                        }
+                        trySend(emp)
+                    } else {
+                        trySend(null)
+                    }
+                }
+            awaitClose { listener.remove() }
+        }
     }
 
     override fun getAllEmployees(): Flow<List<Employee>> {

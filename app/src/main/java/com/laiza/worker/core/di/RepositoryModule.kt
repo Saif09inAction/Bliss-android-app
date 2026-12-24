@@ -53,4 +53,10 @@ abstract class RepositoryModule {
     abstract fun bindStoreOperationsRepository(
         storeOperationsRepositoryImpl: StoreOperationsRepositoryImpl
     ): StoreOperationsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindLunchRepository(
+        lunchRepositoryImpl: LunchRepositoryImpl
+    ): LunchRepository
 }

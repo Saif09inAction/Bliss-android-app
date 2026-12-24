@@ -32,6 +32,8 @@ data class KaarigerOrder(
     val productsTotal: Double = 0.0,
     val materialDeductions: List<OrderRepairLine> = emptyList(),
     val materialDeductionsTotal: Double = 0.0,
+    val rawMaterialDeductions: List<RawMaterialDeductionRef> = emptyList(),
+    val rawMaterialDeductionsTotal: Double = 0.0,
     val kharchaGiven: Double = 0.0,
     /** Portion of week kharcha already folded into running balance (legacy). */
     val kharchaCarriedForward: Double = 0.0,
@@ -107,6 +109,16 @@ data class OrderProductLine(
     val lineTotal: Double
 )
 
+data class RawMaterialDeductionRef(
+    val entryId: String = "",
+    val rawMaterialBillId: String = "",
+    val billNo: String = "",
+    val materialName: String = "",
+    val totalQuantity: Int = 0,
+    val ratePerPiece: Double = 0.0,
+    val totalAmount: Double = 0.0
+)
+
 data class KaarigerOrderPayment(
     val id: String = UUID.randomUUID().toString(),
     val orderId: String,
@@ -129,6 +141,7 @@ enum class OrderStatus {
     PENDING_APPROVAL,
     APPROVED,
     COMPLETED,
+    CANCELLED,
     REJECTED;
 
     fun displayName(): String = when (this) {
@@ -136,6 +149,7 @@ enum class OrderStatus {
         PENDING_APPROVAL -> "Pending Approval"
         APPROVED -> "Approved"
         COMPLETED -> "Completed"
+        CANCELLED -> "Cancelled"
         REJECTED -> "Rejected"
     }
 }

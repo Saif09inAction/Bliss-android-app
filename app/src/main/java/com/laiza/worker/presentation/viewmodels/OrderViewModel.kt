@@ -64,6 +64,9 @@ class OrderViewModel @Inject constructor(
     val storeInventory = inventoryRepository.getAllFinishedProducts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val _currentKaariger = MutableStateFlow<Employee?>(null)
+    val currentKaariger = _currentKaariger.asStateFlow()
+
     private val _kaarigerOrders = MutableStateFlow<List<KaarigerOrder>>(emptyList())
     val kaarigerOrders = _kaarigerOrders.asStateFlow()
 
@@ -94,6 +97,11 @@ class OrderViewModel @Inject constructor(
         // (which can race and briefly wipe the payment list).
         kaarigerDataJob?.cancel()
         kaarigerDataJob = viewModelScope.launch {
+            launch {
+                employeeRepository.getEmployeeLive(kaarigerId).collect { emp ->
+                    _currentKaariger.value = emp
+                }
+            }
             launch {
                 orderRepository.getOrdersForKaariger(kaarigerId).collect { orders ->
                     _kaarigerOrders.value = orders

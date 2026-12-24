@@ -96,6 +96,42 @@ class LocationHelper @Inject constructor(
     }
 
     /**
+     * Returns the best last-known location ONLY if permission is granted and
+     * GPS or Network location services are currently enabled.
+     * Used as a fast indoor fallback when a fresh GPS fix times out.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun getLastKnownLocationWhenEnabled(): Location? {
+        if (!permissionHelper.isLocationPermissionGranted()) return null
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+        val isGpsEnabled = lm?.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) == true
+        val isNetworkEnabled = lm?.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER) == true
+        if (!isGpsEnabled && !isNetworkEnabled) return null
+
+        val systemBest = try {
+            listOfNotNull(
+                lm?.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER),
+                lm?.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER),
+                lm?.getLastKnownLocation(android.location.LocationManager.PASSIVE_PROVIDER)
+            ).maxByOrNull { it.time }
+        } catch (_: SecurityException) {
+            null
+        }
+
+        val fusedBest = suspendCancellableCoroutine<Location?> { cont ->
+            try {
+                fusedLocationClient.lastLocation
+                    .addOnSuccessListener { loc -> if (cont.isActive) cont.resume(loc) }
+                    .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+            } catch (_: Exception) {
+                if (cont.isActive) cont.resume(null)
+            }
+        }
+
+        return listOfNotNull(fusedBest, systemBest).maxByOrNull { it.time }
+    }
+
+    /**
      * Resolves the coordinate into a user-friendly physical address string.
      */
     suspend fun getAddressFromLocation(latitude: Double, longitude: Double): String? = 
