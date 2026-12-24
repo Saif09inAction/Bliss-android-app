@@ -106,7 +106,10 @@ class AlarmMonitorService : Service() {
             return START_NOT_STICKY
         }
 
-        startMonitorForeground()
+        if (!startMonitorForeground()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         attachListenerIfNeeded(phone)
         return START_STICKY
     }
@@ -116,24 +119,29 @@ class AlarmMonitorService : Service() {
         cleanupListener()
         activePhone = phone
 
-        listenerRegistration = FirebaseFirestore.getInstance()
-            .collection("EmployeeLunchSettings")
-            .document(phone)
-            .addSnapshotListener { snap, error ->
-                if (error != null) return@addSnapshotListener
-                val shouldRing = snap?.exists() == true && (snap.getBoolean("alarmActive") == true)
-                val caller = snap?.getString("alarmTriggeredBy").orEmpty()
-                if (shouldRing && !lastAlarmActive) {
-                    lastAlarmActive = true
-                    LunchAlarmService.start(applicationContext, phone, caller)
-                } else if (!shouldRing && lastAlarmActive) {
-                    lastAlarmActive = false
-                    LunchAlarmService.stop(applicationContext)
+        try {
+            listenerRegistration = FirebaseFirestore.getInstance()
+                .collection("EmployeeLunchSettings")
+                .document(phone)
+                .addSnapshotListener { snap, error ->
+                    if (error != null) return@addSnapshotListener
+                    val shouldRing = snap?.exists() == true && (snap.getBoolean("alarmActive") == true)
+                    val caller = snap?.getString("alarmTriggeredBy").orEmpty()
+                    if (shouldRing && !lastAlarmActive) {
+                        lastAlarmActive = true
+                        LunchAlarmService.start(applicationContext, phone, caller)
+                    } else if (!shouldRing && lastAlarmActive) {
+                        lastAlarmActive = false
+                        LunchAlarmService.stop(applicationContext)
+                    }
                 }
-            }
+        } catch (_: Throwable) {
+            listenerRegistration = null
+            activePhone = null
+        }
     }
 
-    private fun startMonitorForeground() {
+    private fun startMonitorForeground(): Boolean {
         createChannelIfNeeded()
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -155,7 +163,7 @@ class AlarmMonitorService : Service() {
             .setContentIntent(pi)
             .build()
 
-        try {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     NOTIFICATION_ID,
@@ -165,7 +173,9 @@ class AlarmMonitorService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        } catch (_: Exception) {
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -189,27 +199,30 @@ class AlarmMonitorService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Re-ensure service restarts if the user swipes the app away from recents
-        val phone = getSavedPhone(applicationContext)
-        if (!phone.isNullOrBlank()) {
-            try {
-                val restartIntent = Intent(applicationContext, AlarmMonitorService::class.java).apply {
-                    action = ACTION_START
-                    putExtra(EXTRA_PHONE, phone)
+        // Re-ensure service restarts on older Android versions where background service restart is allowed.
+        // On Android 12+ (API 31+), START_STICKY manages allowed restarts without triggering FGS restrictions.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            val phone = getSavedPhone(applicationContext)
+            if (!phone.isNullOrBlank()) {
+                try {
+                    val restartIntent = Intent(applicationContext, AlarmMonitorService::class.java).apply {
+                        action = ACTION_START
+                        putExtra(EXTRA_PHONE, phone)
+                    }
+                    val pi = PendingIntent.getService(
+                        applicationContext,
+                        2,
+                        restartIntent,
+                        PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                    am.set(
+                        AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                        SystemClock.elapsedRealtime() + 1500L,
+                        pi
+                    )
+                } catch (_: Exception) {
                 }
-                val pi = PendingIntent.getService(
-                    applicationContext,
-                    2,
-                    restartIntent,
-                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
-                )
-                val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                am.set(
-                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                    SystemClock.elapsedRealtime() + 1500L,
-                    pi
-                )
-            } catch (_: Exception) {
             }
         }
         super.onTaskRemoved(rootIntent)

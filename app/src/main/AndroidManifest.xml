@@ -79,7 +79,7 @@
             android:showWhenLocked="true"
             android:taskAffinity=""
             android:turnScreenOn="true"
-            android:theme="@style/Theme.LaizaWorker.Splash" />
+            android:theme="@style/Theme.LaizaWorker.Call" />
 
         <service
             android:name=".core.services.LunchAlarmService"

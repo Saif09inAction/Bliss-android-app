@@ -45,7 +45,15 @@ class LunchAlarmService : Service() {
         private const val CHANNEL_ID = "lunch_alarm_call_v2"
         private const val NOTIFICATION_ID = 9001
 
+        @Volatile
+        var isCurrentlyRinging: Boolean = false
+            private set
+
+        @Volatile
+        private var ringingPhone: String = ""
+
         fun start(context: Context, phone: String = "", caller: String = "") {
+            if (isCurrentlyRinging && ringingPhone == phone) return
             try {
                 val intent = Intent(context, LunchAlarmService::class.java).apply {
                     action = ACTION_START
@@ -57,7 +65,7 @@ class LunchAlarmService : Service() {
                 } else {
                     context.startService(intent)
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // Avoid crash if background start is restricted by OS
             }
         }
@@ -113,12 +121,20 @@ class LunchAlarmService : Service() {
                 currentPhone = intent?.getStringExtra(EXTRA_PHONE)?.takeIf { it.isNotBlank() }
                     ?: AlarmMonitorService.getSavedPhone(applicationContext).orEmpty()
                 currentCaller = intent?.getStringExtra(EXTRA_CALLER).orEmpty()
-                startForegroundWithNotification()
+                val foregroundStarted = startForegroundWithNotification()
+                if (!foregroundStarted) {
+                    // Android 14/15 may block FGS start from restricted background state.
+                    // Notification + call screen were already attempted; stop cleanly to
+                    // avoid ForegroundServiceDidNotStartInTimeException crash loop.
+                    launchCallScreen()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 if (!isRinging) {
                     startRinging()
                 }
                 launchCallScreen()
-                return START_STICKY
+                return START_NOT_STICKY
             }
         }
     }
@@ -132,29 +148,26 @@ class LunchAlarmService : Service() {
         }
     }
 
-    private fun startForegroundWithNotification() {
+    private fun createCallPendingIntent(callIntent: Intent): PendingIntent {
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            try {
+                val options = ActivityOptions.makeBasic()
+                    .setPendingIntentCreatorBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    )
+                return PendingIntent.getActivity(this, 0, callIntent, flags, options.toBundle())
+            } catch (_: Throwable) {
+                // Fallback to standard PendingIntent if OS rejects options bundle
+            }
+        }
+        return PendingIntent.getActivity(this, 0, callIntent, flags)
+    }
+
+    private fun startForegroundWithNotification(): Boolean {
         createChannelIfNeeded()
         val callIntent = AdminCallActivity.createIntent(this, currentPhone, currentCaller)
-        val pendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val options = ActivityOptions.makeBasic()
-                .setPendingIntentBackgroundActivityStartMode(
-                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                )
-            PendingIntent.getActivity(
-                this,
-                0,
-                callIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                options.toBundle()
-            )
-        } else {
-            PendingIntent.getActivity(
-                this,
-                0,
-                callIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
+        val pendingIntent = createCallPendingIntent(callIntent)
 
         val comingIntent = Intent(this, LunchAlarmService::class.java).apply {
             action = ACTION_COMING
@@ -192,14 +205,24 @@ class LunchAlarmService : Service() {
             )
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (_: Throwable) {
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.notify(NOTIFICATION_ID, notification)
+            } catch (_: Throwable) {
+            }
+            false
         }
     }
 
@@ -225,6 +248,8 @@ class LunchAlarmService : Service() {
 
     private fun startRinging() {
         isRinging = true
+        isCurrentlyRinging = true
+        ringingPhone = currentPhone
 
         // Keep CPU awake so alarm continues ringing while screen is off
         try {
@@ -245,17 +270,19 @@ class LunchAlarmService : Service() {
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
-            mediaPlayer = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                setDataSource(this@LunchAlarmService, alarmUri)
-                isLooping = true
-                prepare()
-                start()
+            if (alarmUri != null) {
+                mediaPlayer = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    setDataSource(this@LunchAlarmService, alarmUri)
+                    isLooping = true
+                    prepare()
+                    start()
+                }
             }
         } catch (_: Exception) {
         }
@@ -280,8 +307,10 @@ class LunchAlarmService : Service() {
         }
     }
 
-    private fun stopAlarmAndSelf() {
+    private fun releaseAlarmResources() {
         isRinging = false
+        isCurrentlyRinging = false
+        ringingPhone = ""
         try {
             mediaPlayer?.let {
                 if (it.isPlaying) it.stop()
@@ -317,14 +346,15 @@ class LunchAlarmService : Service() {
             }
         } catch (_: Exception) {
         }
+    }
 
+    private fun stopAlarmAndSelf() {
+        releaseAlarmResources()
         stopSelf()
     }
 
     override fun onDestroy() {
-        if (isRinging || mediaPlayer != null || vibrator != null || wakeLock != null) {
-            stopAlarmAndSelf()
-        }
+        releaseAlarmResources()
         super.onDestroy()
     }
 }
